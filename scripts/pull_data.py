@@ -44,11 +44,6 @@ def pull_ntp(store: Store, settings: Settings, start: pd.Timestamp, end: pd.Time
         log.info("Netztransparenz %s %s -> %s", name, start.date(), end.date())
         n = store.upsert(getattr(c, name)(start, end))
         log.info("  %d rows", n)
-    for tech in ("Wind", "Solar"):
-        for method in ("tso_forecast", "tso_actual"):
-            log.info("Netztransparenz %s %s %s -> %s", method, tech, start.date(), end.date())
-            n = store.upsert(getattr(c, method)(tech, start, end))
-            log.info("  %d rows", n)
 
 
 def main() -> None:

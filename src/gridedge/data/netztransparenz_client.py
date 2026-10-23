@@ -9,10 +9,11 @@ semicolon-separated CSV with German decimal commas and UTC timestamps.
 | id_aep           | observed  | IdAep                               (Format 13)     |
 | system_balance   | observed  | NrvSaldo/RZSaldo/Qualitaetsgesichert (Format 8)     |
 | aep_modules      | observed  | NrvSaldo/AEPModule/Qualitaetsgesichert (Format 10)  |
-| tso_forecast_*   | archived_forecast | prognose/Wind, prognose/Solar (Format 1)  |
-| tso_actual_*     | observed  | hochrechnung/Wind, hochrechnung/Solar (Format 1)     |
 
 Reference: WebAPI documentation v1.21 (17 Feb 2026).
+
+Not used: prognose/* (discontinued Dec 2022, returns N.A.) and hochrechnung/*
+(only the EEG volumes the TSOs market themselves, not total German output).
 """
 
 from __future__ import annotations
@@ -111,40 +112,6 @@ class NetztransparenzClient:
             end,
         )
 
-    def tso_forecast(self, tech: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
-        """TSO wind or solar forecast, one variant per control area. `tech` is
-        "Wind" or "Solar". Publication time is not stated by the API; treat
-        as the day-ahead TSO forecast until verified."""
-        df = self._get_csv(f"prognose/{tech}", start, end)
-        wide = _parse_format1(df)
-        return _clip(
-            tidy(
-                wide,
-                series=f"tso_forecast_{tech.lower()}",
-                unit="MW",
-                source=SOURCE,
-                kind=Kind.ARCHIVED_FORECAST,
-            ),
-            start,
-            end,
-        )
-
-    def tso_actual(self, tech: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
-        """TSO extrapolated actual (Hochrechnung) wind or solar, per control area."""
-        df = self._get_csv(f"hochrechnung/{tech}", start, end)
-        wide = _parse_format1(df)
-        return _clip(
-            tidy(
-                wide,
-                series=f"tso_actual_{tech.lower()}",
-                unit="MW",
-                source=SOURCE,
-                kind=Kind.OBSERVED,
-            ),
-            start,
-            end,
-        )
-
     # ---- transport ----------------------------------------------------------
 
     def _get_csv(self, endpoint: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
@@ -237,20 +204,6 @@ def _parse_id_aep(df: pd.DataFrame) -> pd.Series:
     s = pd.Series(_num(df[val_c]).values, index=ts, name="value")
     s.index.name = "ts_utc"
     return s[~s.index.duplicated(keep="last")].sort_index()
-
-
-def _parse_format1(df: pd.DataFrame) -> pd.DataFrame:
-    """Format 1: Datum;von;Zeitzone von;bis;Zeitzone bis;<TSO> (MW)... Dates yyyy-MM-dd."""
-    if df.empty:
-        return pd.DataFrame(index=pd.DatetimeIndex([], tz="UTC"))
-    cols = list(df.columns)
-    assert (df[cols[2]] == "UTC").all(), "Expected UTC timestamps"
-    ts = pd.to_datetime(df[cols[0]] + " " + df[cols[1]], format="%Y-%m-%d %H:%M", utc=True)
-    value_cols = [c for c in cols[5:]]
-    names = {c: c.replace(" (MW)", "").replace(" TSO", "").strip() for c in value_cols}
-    out = pd.DataFrame({names[c]: _num(df[c]).to_numpy() for c in value_cols}, index=ts)
-    out.index.name = "ts_utc"
-    return out[~out.index.duplicated(keep="last")].sort_index()
 
 
 def _clip(df: pd.DataFrame, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
