@@ -146,5 +146,24 @@ def test_ntp_system_balance_has_four_tso_variants_and_reuses_token():
     assert set(df["variant"]) == {"50Hertz", "Amprion", "TenneT", "TransnetBW"}
     assert c._session.posts == 1
     url, _params, headers = c._session.gets[0]
-    assert url.endswith("/NrvSaldo/RZSaldo/Qualitaetsgesichert/2024-06-10T00:00:00/2024-06-10T01:00:00")
+    assert url.endswith(
+        "/NrvSaldo/RZSaldo/Qualitaetsgesichert/2024-06-10T00:00:00/2024-06-10T01:00:00"
+    )
     assert headers["Authorization"] == "Bearer tok"
+
+
+FORMAT1_CSV = (
+    "Datum;von;Zeitzone von;bis;Zeitzone bis;50Hertz (MW);Amprion (MW);TenneT TSO (MW);TransnetBW (MW)\n"
+    "2024-06-10;00:00;UTC;00:15;UTC;1.234,50;300,00;2.000,25;100,00\n"
+    "2024-06-10;00:15;UTC;00:30;UTC;1.200,00;310,00;1.990,00;90,00\n"
+)
+
+
+def test_ntp_format1_forecast_and_actual_parse_per_tso():
+    c = _client({"prognose/Wind": FORMAT1_CSV, "hochrechnung/Wind": FORMAT1_CSV})
+    f = c.tso_forecast("Wind", START, END)
+    a = c.tso_actual("Wind", START, END)
+    assert set(f["variant"]) == {"50Hertz", "Amprion", "TenneT", "TransnetBW"}
+    assert f.loc[f["variant"] == "50Hertz", "value"].tolist() == [1234.5, 1200.0]
+    assert (f["kind"] == "archived_forecast").all() and (a["kind"] == "observed").all()
+    assert f["series"].iloc[0] == "tso_forecast_wind" and a["series"].iloc[0] == "tso_actual_wind"
