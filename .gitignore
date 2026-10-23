@@ -1,13 +1,16 @@
 # Secrets and credentials
 .env
 .env.*
+!.env.example
 *.key
 secrets/
 config/local.*
 
 # Data (raw downloads are reproducible from the APIs)
-data/raw/
-data/cache/
+data/raw/*
+!data/raw/.gitkeep
+data/cache/*
+!data/cache/.gitkeep
 *.duckdb
 *.parquet
 
