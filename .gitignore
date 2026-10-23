@@ -1,0 +1,29 @@
+# Secrets and credentials
+.env
+.env.*
+*.key
+secrets/
+config/local.*
+
+# Data (raw downloads are reproducible from the APIs)
+data/raw/
+data/cache/
+*.duckdb
+*.parquet
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
+
+# Private working notes (kept local, not published)
+docs/
