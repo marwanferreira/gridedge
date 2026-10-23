@@ -45,6 +45,11 @@ def test_smard_pull_converts_mwh_per_qh_to_mw_and_drops_gaps():
 def test_smard_includes_week_file_starting_before_start():
     sess = FakeSession()
     c = SmardClient(session=sess, pause_s=0)
-    c.pull("res_forecast_da", "Wind Onshore", pd.Timestamp("2024-06-10", tz="UTC"), pd.Timestamp("2024-06-11", tz="UTC"))
+    c.pull(
+        "res_forecast_da",
+        "Wind Onshore",
+        pd.Timestamp("2024-06-10", tz="UTC"),
+        pd.Timestamp("2024-06-11", tz="UTC"),
+    )
     fetched = [u for u in sess.urls if "index" not in u]
     assert len(fetched) == 1 and fetched[0].endswith(f"123_DE_quarterhour_{WEEK1}.json")

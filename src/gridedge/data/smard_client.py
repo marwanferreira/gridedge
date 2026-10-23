@@ -52,7 +52,9 @@ class SmardClient:
         self._session = session or requests.Session()
         self._pause_s = pause_s
 
-    def pull(self, series: str, variant: str, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
+    def pull(
+        self, series: str, variant: str, start: pd.Timestamp, end: pd.Timestamp
+    ) -> pd.DataFrame:
         fid = FILTERS[(series, variant)]
         weeks = self._weeks_covering(fid, start, end)
         frames = []
@@ -63,7 +65,9 @@ class SmardClient:
             time.sleep(self._pause_s)
         if not frames:
             empty = pd.Series(dtype=float, index=pd.DatetimeIndex([], tz="UTC"))
-            return tidy(empty, series=series, unit="MW", source=SOURCE, kind=KINDS[series], variant=variant)
+            return tidy(
+                empty, series=series, unit="MW", source=SOURCE, kind=KINDS[series], variant=variant
+            )
         s = pd.concat(frames).sort_index()
         s = s[~s.index.duplicated(keep="last")]
         s = s[(s.index >= start) & (s.index < end)] * 4.0  # MWh per quarter-hour -> MW
@@ -71,7 +75,8 @@ class SmardClient:
 
     def pull_all(self, start: pd.Timestamp, end: pd.Timestamp) -> pd.DataFrame:
         return pd.concat(
-            [self.pull(series, variant, start, end) for (series, variant) in FILTERS], ignore_index=True
+            [self.pull(series, variant, start, end) for (series, variant) in FILTERS],
+            ignore_index=True,
         )
 
     # ---- transport ----------------------------------------------------------
