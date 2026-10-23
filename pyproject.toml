@@ -35,5 +35,8 @@ packages = ["src/gridedge"]
 line-length = 100
 target-version = "py312"
 
+[tool.ruff.lint]
+ignore = ["C408"]  # dict() calls are the Plotly idiom
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
