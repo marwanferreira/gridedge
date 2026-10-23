@@ -125,8 +125,9 @@ class NetztransparenzClient:
     def _get_text(
         self, endpoint: str, start: pd.Timestamp, end: pd.Timestamp, attempts: int = 4
     ) -> str:
-        url = f"{BASE_URL}/{endpoint}"
-        params = {"dateFrom": _iso(start), "dateTo": _iso(end)}
+        # Dates are path segments: /api/v1/data/{data}/{product}/{dateFrom}/{dateTo}
+        url = f"{BASE_URL}/{endpoint}/{_iso(start)}/{_iso(end)}"
+        params = None
         delay = 2.0
         for i in range(attempts):
             headers = {"Authorization": f"Bearer {self._access_token()}"}

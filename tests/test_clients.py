@@ -116,7 +116,7 @@ class FakeSession:
     def get(self, url, params=None, headers=None, timeout=None):
         self.gets.append((url, params, headers))
         for key, text in self.routes.items():
-            if url.endswith(key):
+            if f"/{key}/" in url:
                 return FakeResponse(text=text)
         return FakeResponse(status=404)
 
@@ -145,6 +145,6 @@ def test_ntp_system_balance_has_four_tso_variants_and_reuses_token():
     df = c.system_balance(START, END)
     assert set(df["variant"]) == {"50Hertz", "Amprion", "TenneT", "TransnetBW"}
     assert c._session.posts == 1
-    _url, params, headers = c._session.gets[0]
-    assert params == {"dateFrom": "2024-06-10T00:00:00", "dateTo": "2024-06-10T01:00:00"}
+    url, _params, headers = c._session.gets[0]
+    assert url.endswith("/NrvSaldo/RZSaldo/Qualitaetsgesichert/2024-06-10T00:00:00/2024-06-10T01:00:00")
     assert headers["Authorization"] == "Bearer tok"
