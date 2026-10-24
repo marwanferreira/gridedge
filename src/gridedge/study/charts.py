@@ -531,10 +531,10 @@ def fig_nowcast(
         vertical_spacing=0.17,
         horizontal_spacing=0.10,
         subplot_titles=(
-            "Solar: radiation revision (latest run minus day-ahead run) vs solar miss",
-            "Wind: cubic wind-speed revision vs wind miss",
-            "AUC for system sign, calendar vs nowcast (fit 2024)",
-            "Desk gain versus always covering (kEUR, cumulative)",
+            "Radiation revision vs solar miss",
+            "Cubic wind revision vs wind miss",
+            "System-sign AUC: calendar vs nowcast",
+            "Desk gain vs always cover (kEUR)",
         ),
     )
     years = sorted(d["year"].unique())
