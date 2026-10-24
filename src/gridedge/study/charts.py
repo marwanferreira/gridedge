@@ -497,3 +497,159 @@ def fig_regimes(summ: pd.DataFrame, sc: pd.DataFrame, policy_names: list[str]) -
         )
     )
     return fig
+
+
+def _binned(x: pd.Series, y: pd.Series, edges) -> pd.DataFrame:
+    b = pd.cut(x, edges)
+    g = pd.DataFrame({"x": x, "y": y, "b": b}).groupby("b", observed=True)
+    out = pd.DataFrame(
+        {
+            "n": g.size(),
+            "x": g["x"].mean(),
+            "y": g["y"].mean(),
+            "se": g["y"].std() / np.sqrt(g.size()),
+        }
+    )
+    return out[out["n"] >= 100]
+
+
+def fig_nowcast(
+    d: pd.DataFrame, ev: pd.DataFrame, cum: pd.DataFrame, policy_names: list[str]
+) -> go.Figure:
+    """Nowcast figure. Top left: solar radiation revision vs solar miss.
+    Top right: cubic wind revision vs wind miss. Bottom left: AUC calendar vs
+    nowcast by year. Bottom right: cumulative desk gain by policy."""
+    labels = {
+        "calendar_carry": "Carry on calendar (60%)",
+        "nowcast_carry": "Carry on nowcast (60%)",
+        "nowcast_carry_70": "Carry on nowcast (70%)",
+        "oracle": "Oracle (ceiling)",
+    }
+    fig = make_subplots(
+        rows=2,
+        cols=2,
+        vertical_spacing=0.17,
+        horizontal_spacing=0.10,
+        subplot_titles=(
+            "Solar: radiation revision (latest run minus day-ahead run) vs solar miss",
+            "Wind: cubic wind-speed revision vs wind miss",
+            "AUC for system sign, calendar vs nowcast (fit 2024)",
+            "Desk gain versus always covering (kEUR, cumulative)",
+        ),
+    )
+    years = sorted(d["year"].unique())
+    for i, y in enumerate(years):
+        g = d[d["year"] == y]
+        c = SERIES[i % 4]
+        s = _binned(g["rev_swrad_idx"], g["err_solar"], np.arange(-200, 201, 25))
+        fig.add_trace(
+            go.Scatter(
+                x=s["x"],
+                y=s["y"],
+                name=str(y),
+                legendgroup=str(y),
+                mode="lines+markers",
+                line=dict(color=c, width=2),
+                marker=dict(size=7, color=c, line=dict(color=SURFACE, width=2)),
+                customdata=s["n"],
+                hovertemplate="rev %{x:+.0f} W/m2 -> miss %{y:+,.0f} MW (n=%{customdata:,})<extra>"
+                + str(y)
+                + "</extra>",
+            ),
+            row=1,
+            col=1,
+        )
+        s = _binned(g["rev_wind3_idx"], g["err_wind"], np.arange(-600, 601, 75))
+        fig.add_trace(
+            go.Scatter(
+                x=s["x"],
+                y=s["y"],
+                name=str(y),
+                legendgroup=str(y),
+                showlegend=False,
+                mode="lines+markers",
+                line=dict(color=c, width=2),
+                marker=dict(size=7, color=c, line=dict(color=SURFACE, width=2)),
+                customdata=s["n"],
+                hovertemplate="rev %{x:+.0f} (m/s)^3 -> miss %{y:+,.0f} MW (n=%{customdata:,})<extra>"
+                + str(y)
+                + "</extra>",
+            ),
+            row=1,
+            col=2,
+        )
+    for row_col in ((1, 1), (1, 2)):
+        fig.add_hline(
+            y=0, line=dict(color=MUTED, width=1, dash="dot"), row=row_col[0], col=row_col[1]
+        )
+        fig.add_vline(x=0, line=dict(color=AXIS, width=1), row=row_col[0], col=row_col[1])
+    fig.update_xaxes(_axis(title_text="radiation revision (W/m2)", tickformat="+.0f"), row=1, col=1)
+    fig.update_yaxes(_axis(title_text="solar miss (MW)", tickformat="+,.0f"), row=1, col=1)
+    fig.update_xaxes(_axis(title_text="cubic wind revision", tickformat="+.0f"), row=1, col=2)
+    fig.update_yaxes(_axis(title_text="wind miss (MW)", tickformat="+,.0f"), row=1, col=2)
+
+    for j, model in enumerate(("calendar", "nowcast")):
+        e = ev.xs(model, level="model")
+        fig.add_trace(
+            go.Bar(
+                x=[str(y) for y in e.index],
+                y=e["auc"],
+                name=model,
+                legendgroup="models",
+                marker=dict(color=SERIES[j], line=dict(color=SURFACE, width=2)),
+                customdata=np.stack(
+                    [
+                        e["call_share_0.6"],
+                        e["hit_rate_0.6"].fillna(0),
+                        e["value_eur_mwh_0.6"].fillna(0),
+                    ],
+                    axis=1,
+                ),
+                hovertemplate="AUC %{y:.3f}; calls %{customdata[0]:.0%}, hit %{customdata[1]:.0%}, %{customdata[2]:+.1f} EUR/MWh<extra>"
+                + model
+                + "</extra>",
+            ),
+            row=2,
+            col=1,
+        )
+    fig.add_hline(y=0.5, line=dict(color=MUTED, width=1, dash="dot"), row=2, col=1)
+    fig.update_yaxes(_axis(range=[0.45, 0.75], tickformat=".2f"), row=2, col=1)
+    fig.update_xaxes(_axis(), row=2, col=1)
+
+    for i, name in enumerate(policy_names):
+        c = [SERIES[0], SERIES[2], SERIES[3], "#6b6a64"][i % 4]
+        fig.add_trace(
+            go.Scatter(
+                x=cum.index,
+                y=cum[name],
+                name=labels.get(name, name),
+                mode="lines",
+                line=dict(color=c, width=2),
+                hovertemplate="%{y:+,.0f} kEUR<extra>" + labels.get(name, name) + "</extra>",
+            ),
+            row=2,
+            col=2,
+        )
+    fig.add_hline(y=0, line=dict(color=MUTED, width=1, dash="dot"), row=2, col=2)
+    fig.update_yaxes(_axis(tickformat="+,.0f"), row=2, col=2)
+    fig.update_xaxes(_axis(), row=2, col=2)
+    fig.update_annotations(font=dict(color=INK, size=12))
+    fig.update_layout(
+        layout(
+            title=dict(
+                text="Does a near-delivery weather revision see the miss the day-ahead forecast could not?"
+                "<br><sup>Open-Meteo ICON runs at 12 German points, capacity-weighted. Fit 2024, scored 2025-26. 150 MW wind, 50 MW solar.</sup>"
+            ),
+            height=900,
+            barmode="group",
+            legend=dict(
+                bgcolor="rgba(0,0,0,0)",
+                font=dict(color=INK_2),
+                orientation="h",
+                y=-0.08,
+                x=0,
+                yanchor="top",
+            ),
+        )
+    )
+    return fig
