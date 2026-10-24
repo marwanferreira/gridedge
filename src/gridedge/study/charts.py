@@ -307,3 +307,102 @@ def fig_phase2(
         )
     )
     return fig
+
+
+def fig_phase3(
+    cum: pd.DataFrame, summ: pd.DataFrame, led: pd.DataFrame, policy_names: list[str]
+) -> go.Figure:
+    """Phase 3 figure. Top: cumulative gain versus always covering, kEUR, one
+    line per policy. Bottom left: gain per MWh of deviation by year and
+    policy. Bottom right: the ten worst quarter-hours of always-carry, the
+    tail a desk is exposed to."""
+    labels = {
+        "always_cover": "Always cover",
+        "always_carry": "Always carry",
+        "model_carry": "Carry on calendar model",
+        "oracle": "Oracle (ceiling)",
+    }
+    fig = make_subplots(
+        rows=2,
+        cols=2,
+        vertical_spacing=0.16,
+        horizontal_spacing=0.10,
+        specs=[[{"colspan": 2}, None], [{}, {}]],
+        subplot_titles=(
+            "Cumulative gain versus always covering (kEUR)",
+            "Gain per MWh of deviation, by year (EUR/MWh)",
+            "Worst quarter-hours when always carrying (kEUR)",
+        ),
+    )
+    for i, name in enumerate(policy_names):
+        c = SERIES[i % 4]
+        fig.add_trace(
+            go.Scatter(
+                x=cum.index,
+                y=cum[name],
+                name=labels.get(name, name),
+                legendgroup=name,
+                mode="lines",
+                line=dict(color=c, width=2),
+                hovertemplate="%{y:+,.0f} kEUR<extra>" + labels.get(name, name) + "</extra>",
+            ),
+            row=1,
+            col=1,
+        )
+        s = summ.xs(name, level="policy")
+        fig.add_trace(
+            go.Bar(
+                x=[str(y) for y in s.index],
+                y=s["per_mwh_deviation"],
+                name=labels.get(name, name),
+                legendgroup=name,
+                showlegend=False,
+                marker=dict(color=c, line=dict(color=SURFACE, width=2)),
+                customdata=np.stack([s["share_carried"], s["hit_rate"].fillna(0)], axis=1),
+                hovertemplate="%{y:+.1f} EUR/MWh, carried %{customdata[0]:.0%}, hit rate %{customdata[1]:.0%}<extra>"
+                + labels.get(name, name)
+                + "</extra>",
+            ),
+            row=2,
+            col=1,
+        )
+    fig.add_hline(y=0, line=dict(color=MUTED, width=1, dash="dot"), row=1, col=1)
+    worst = led.nsmallest(10, "gain_always_carry")
+    fig.add_trace(
+        go.Bar(
+            x=[t.tz_convert("Europe/Berlin").strftime("%d %b %Y %H:%M") for t in worst.index],
+            y=worst["gain_always_carry"] / 1e3,
+            showlegend=False,
+            marker=dict(color="#e66767", line=dict(color=SURFACE, width=2)),
+            customdata=np.stack([worst["deviation_mwh"], worst["rebap"]], axis=1),
+            hovertemplate="%{y:,.1f} kEUR, deviation %{customdata[0]:+.1f} MWh, reBAP %{customdata[1]:,.0f}<extra></extra>",
+        ),
+        row=2,
+        col=2,
+    )
+    fig.update_xaxes(_axis(), row=1, col=1)
+    fig.update_yaxes(_axis(tickformat="+,.0f"), row=1, col=1)
+    fig.update_xaxes(_axis(), row=2, col=1)
+    fig.update_yaxes(_axis(tickformat="+.0f"), row=2, col=1)
+    fig.update_xaxes(_axis(tickangle=-35, tickfont=dict(size=10, color=MUTED)), row=2, col=2)
+    fig.update_yaxes(_axis(tickformat=",.0f"), row=2, col=2)
+    fig.update_annotations(font=dict(color=INK, size=13))
+    fig.update_layout(
+        layout(
+            title=dict(
+                text="Cover the deviation intraday, or carry it to imbalance? 150 MW wind, 50 MW solar, DE-LU"
+                "<br><sup>Gain relative to always covering at the ID-AEP index plus 1 EUR/MWh execution cost. No look-ahead in the model policy.</sup>"
+            ),
+            height=900,
+            barmode="group",
+            legend=dict(
+                bgcolor="rgba(0,0,0,0)",
+                font=dict(color=INK_2),
+                orientation="h",
+                y=-0.08,
+                x=0,
+                yanchor="top",
+            ),
+        )
+    )
+    return fig
