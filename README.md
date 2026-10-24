@@ -4,7 +4,7 @@
 
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/status-phase%201%20data%20pipeline-orange.svg)](#roadmap)
+[![Status](https://img.shields.io/badge/status-v1%20complete%2C%20dashboard%20live-green.svg)](#roadmap)
 
 ---
 
@@ -55,6 +55,42 @@ look-ahead, and realistic settlement.
    always cover, versus a rule learned in-sample. P&L and imbalance cost
    compared.
 
+## Findings so far
+
+1. **A renewable desk is wrong-sided on its own miss.** When the national
+   fleet under-delivers, the desk is short and the system tends short, so
+   the imbalance price sits above the intraday price. A large miss is a
+   reason to cover harder, not to carry: carrying into misses above 2 GW
+   loses 3 to 6 EUR/MWh.
+2. **The system sign is barely predictable the day before.** AUC 0.56 from
+   calendar and forecast level; 0.61 even with perfect knowledge of the
+   day's renewable miss.
+3. **A near-delivery weather nowcast sees the miss but not the sign.** ICON
+   run revisions at twelve capacity-weighted points call the sign of large
+   misses right 60 to 68 percent of the time, yet have zero correlation
+   with the system balance. The intraday market absorbs the news first.
+4. **The penalty for being wrong-sided halved in 2025.** Not a rule change:
+   balancing energy prices converged onto the intraday index, so the
+   module-2 minimum distance now binds most of the time.
+5. **Knowing the system sign is worth 19 to 43 EUR per MWh of deviation.**
+   That prize lives in periods driven by load error, outages and intraday
+   behaviour, not by wind and solar.
+
+The desk rule that follows: cover, cover hardest when the miss is large,
+and use the nowcast to size the cover rather than to decide it.
+
+## Dashboard
+
+```bash
+uv run python scripts/build_dashboard_data.py
+uv run streamlit run src/gridedge/dashboard/app.py
+```
+
+Four pages: an overview with cumulative gain by policy, a historical replay
+where you pick a delivery day and step through its 96 quarter-hours with the
+desk's position, the model's probability, both prices and every policy's
+decision, a market map, and the research reports embedded.
+
 ## What this is not
 
 - Not a price forecasting model. Forecasting serves the decision, not the
@@ -79,11 +115,13 @@ look-ahead, and realistic settlement.
 ```
 src/gridedge/
   config.py        settings, paths, sample window
-  data/            ENTSO-E and Netztransparenz clients, DuckDB store
-  features/        forecast revisions, spreads, regime flags
-  study/           empirical analysis
-  desk/            portfolio, replay engine, policies, P&L
-scripts/           command-line entry points for data pulls and reports
+  data/            ENTSO-E, Netztransparenz, SMARD and Open-Meteo clients, DuckDB store
+  features/        forecast errors, spreads, weather revision indices
+  study/           baseline, regimes, nowcast, charts
+  desk/            portfolio, replay engine, policies
+  dashboard/       Streamlit app
+scripts/           data pulls, report builders, dashboard data build
+reports/           generated interactive reports
 notebooks/         exploration only, nothing load-bearing
 tests/             unit tests with mocked API responses
 data/              raw and processed data, gitignored
@@ -99,19 +137,20 @@ cp .env.example .env   # add your ENTSO-E and Netztransparenz credentials
 uv run pytest
 ```
 
-Data access is free with registration:
-
-- ENTSO-E Transparency Platform RESTful API security token.
-- Netztransparenz WebAPI client credentials (OAuth2).
+Data access is free. Netztransparenz needs OAuth2 client credentials;
+SMARD and Open-Meteo need nothing; ENTSO-E needs a security token.
 
 ## Roadmap
 
 - [x] Market rules and data availability verified
-- [ ] **Phase 1:** data pipeline, first chart
-- [ ] Phase 2: empirical study
-- [ ] Phase 3: desk replay and policy comparison
-- [ ] Phase 4: decision-support dashboard with historical replay
-- [ ] Later: own weather-based forecasts, battery, execution model, timing
+- [x] Phase 1: data pipeline, first chart
+- [x] Phase 2: empirical study and regime search
+- [x] Phase 3: desk replay and policy comparison
+- [x] Phase 4: decision-support dashboard with historical replay
+- [x] Weather nowcast layer (Open-Meteo previous runs)
+- [ ] System-level features: load forecast error, outages, auction prices
+- [ ] ENTSO-E 08:00 intraday forecast (completeness)
+- [ ] Battery as a third option; modelled execution; France
 
 ## Author
 

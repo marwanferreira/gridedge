@@ -30,3 +30,6 @@ venv/
 
 # Private working notes (kept local, not published)
 docs/
+
+# local tooling
+.claude/
