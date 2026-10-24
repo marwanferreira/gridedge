@@ -172,3 +172,138 @@ def write_html(fig: go.Figure, path) -> None:
             displaylogo=False, responsive=True, modeBarButtonsToRemove=["select2d", "lasso2d"]
         ),
     )
+
+
+def fig_phase2(
+    df: pd.DataFrame, preds: dict[str, pd.Series], results: dict[str, pd.DataFrame]
+) -> go.Figure:
+    """Phase 2 figure. Top left: calibration of the calendar model, by year.
+    Top right: calibration of the error model. Bottom left: value per carried
+    MWh at the 0.6 confidence band, by model and year. Bottom right: hour by
+    month heatmap of P(system short), 2025-26, the trader's mental map."""
+    from gridedge.study.baseline import calibration, hour_month_table
+
+    fig = make_subplots(
+        rows=2,
+        cols=2,
+        vertical_spacing=0.16,
+        horizontal_spacing=0.10,
+        subplot_titles=(
+            "Calibration, calendar-only model (ex-ante)",
+            "Calibration, model with realised forecast error (upper bound)",
+            "Value of carrying when the model is >60% sure (EUR/MWh captured)",
+            "P(system short) by local hour and month, 2025-26",
+        ),
+    )
+    for col, name in ((1, "calendar"), (2, "error")):
+        cal = calibration(df, preds[name])
+        for i, y in enumerate(sorted(cal["year"].unique())):
+            s = cal[(cal["year"] == y) & (cal["n"] >= 100)]
+            fig.add_trace(
+                go.Scatter(
+                    x=s["p_mean"],
+                    y=s["freq"],
+                    name=str(y),
+                    legendgroup=str(y),
+                    showlegend=(col == 1),
+                    mode="lines+markers",
+                    line=dict(color=SERIES[i % 4], width=2),
+                    marker=dict(size=8, color=SERIES[i % 4], line=dict(color=SURFACE, width=2)),
+                    customdata=s["n"],
+                    hovertemplate="predicted %{x:.0%}, realised %{y:.0%} (n=%{customdata:,})<extra>"
+                    + str(y)
+                    + "</extra>",
+                ),
+                row=1,
+                col=col,
+            )
+        fig.add_trace(
+            go.Scatter(
+                x=[0.2, 0.8],
+                y=[0.2, 0.8],
+                mode="lines",
+                line=dict(color=MUTED, width=1, dash="dot"),
+                showlegend=False,
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=col,
+        )
+        fig.update_xaxes(
+            _axis(title_text="predicted P(short)", tickformat=".0%", range=[0.2, 0.8]),
+            row=1,
+            col=col,
+        )
+        fig.update_yaxes(
+            _axis(title_text="realised frequency", tickformat=".0%", range=[0.2, 0.8]),
+            row=1,
+            col=col,
+        )
+
+    years = list(results["calendar"].index)
+    for j, name in enumerate(("calendar", "error")):
+        r = results[name]
+        fig.add_trace(
+            go.Bar(
+                x=[str(y) for y in years],
+                y=r["value_eur_mwh_0.6"],
+                name=name,
+                marker=dict(color=SERIES[j], line=dict(color=SURFACE, width=2)),
+                customdata=np.stack([r["call_share_0.6"], r["hit_rate_0.6"]], axis=1),
+                hovertemplate="%{y:+.1f} EUR/MWh, calls on %{customdata[0]:.0%} of periods, hit rate %{customdata[1]:.0%}<extra>"
+                + name
+                + "</extra>",
+                showlegend=True,
+                legendgroup="models",
+            ),
+            row=2,
+            col=1,
+        )
+    fig.update_yaxes(_axis(tickformat="+.0f"), row=2, col=1)
+    fig.update_xaxes(_axis(), row=2, col=1)
+    fig.update_layout(barmode="group", bargap=0.3, bargroupgap=0.08)
+
+    hm = hour_month_table(df, (2025, 2026))
+    fig.add_trace(
+        go.Heatmap(
+            z=hm.values,
+            x=[str(m) for m in hm.columns],
+            y=[f"{h:02d}" for h in hm.index],
+            zmin=0.3,
+            zmax=0.7,
+            zmid=0.5,
+            colorscale=[[0.0, "#3987e5"], [0.5, "#383835"], [1.0, "#e66767"]],
+            colorbar=dict(
+                title=dict(text="P(short)", font=dict(color=INK_2)),
+                tickformat=".0%",
+                tickfont=dict(color=MUTED),
+                len=0.42,
+                y=0.21,
+                thickness=12,
+            ),
+            hovertemplate="hour %{y}, month %{x}: %{z:.0%} short<extra></extra>",
+        ),
+        row=2,
+        col=2,
+    )
+    fig.update_xaxes(_axis(title_text="month"), row=2, col=2)
+    fig.update_yaxes(_axis(title_text="local hour", autorange="reversed"), row=2, col=2)
+    fig.update_annotations(font=dict(color=INK, size=13))
+    fig.update_layout(
+        layout(
+            title=dict(
+                text="How predictable is the sign of the German system imbalance the day before?"
+                "<br><sup>Logit fitted on 2023-24, scored on 2025-26. Blue = system tends long, red = tends short.</sup>"
+            ),
+            height=900,
+            legend=dict(
+                bgcolor="rgba(0,0,0,0)",
+                font=dict(color=INK_2),
+                orientation="h",
+                y=-0.06,
+                x=0,
+                yanchor="top",
+            ),
+        )
+    )
+    return fig
