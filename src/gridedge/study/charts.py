@@ -406,3 +406,94 @@ def fig_phase3(
         )
     )
     return fig
+
+
+def fig_regimes(summ: pd.DataFrame, sc: pd.DataFrame, policy_names: list[str]) -> go.Figure:
+    """Regime figure. Top: gain per MWh of deviation by policy and year, with
+    ex-ante policies in blue/aqua, bounds in orange/yellow, always-carry and
+    oracle in muted tones. Bottom: share of the oracle prize that sits in
+    scarcity periods, by year."""
+    labels = {
+        "always_carry": "Always carry",
+        "cells_70": "Calendar cells >=70% (ex-ante)",
+        "cells_65": "Calendar cells >=65% (ex-ante)",
+        "big_error_2gw_carry": "Carry when |error| > 2 GW (diagnostic)",
+        "big_error_4gw_carry": "Carry when |error| > 4 GW (diagnostic)",
+        "oracle": "Oracle (ceiling)",
+    }
+    colors = {
+        "always_carry": MUTED,
+        "cells_70": SERIES[0],
+        "cells_65": SERIES[2],
+        "big_error_2gw_carry": SERIES[1],
+        "big_error_4gw_carry": SERIES[3],
+        "oracle": "#6b6a64",
+    }
+    fig = make_subplots(
+        rows=2,
+        cols=1,
+        vertical_spacing=0.18,
+        row_heights=[0.62, 0.38],
+        subplot_titles=(
+            "Gain per MWh of deviation versus always covering (EUR/MWh)",
+            "Share of the oracle's prize in the top 1% of quarter-hours (tail concentration)",
+        ),
+    )
+    for name in policy_names:
+        s = summ.xs(name, level="policy")
+        fig.add_trace(
+            go.Bar(
+                x=[str(y) for y in s.index],
+                y=s["per_mwh_deviation"],
+                name=labels.get(name, name),
+                marker=dict(color=colors.get(name, MUTED), line=dict(color=SURFACE, width=2)),
+                customdata=np.stack(
+                    [s["share_carried"], s["hit_rate"].fillna(0), s["gain_vs_cover_keur"]], axis=1
+                ),
+                hovertemplate="%{y:+.1f} EUR/MWh, carried %{customdata[0]:.1%} of periods, hit %{customdata[1]:.0%}, total %{customdata[2]:+,.0f} kEUR<extra>"
+                + labels.get(name, name)
+                + "</extra>",
+            ),
+            row=1,
+            col=1,
+        )
+    fig.add_hline(y=0, line=dict(color=MUTED, width=1, dash="dot"), row=1, col=1)
+    fig.add_trace(
+        go.Bar(
+            x=[str(y) for y in sc.index],
+            y=sc["top1pct_share_of_oracle"],
+            showlegend=False,
+            marker=dict(color="#e66767", line=dict(color=SURFACE, width=2)),
+            customdata=np.stack(
+                [sc["scarcity_periods"], sc["oracle_gain_in_scarcity_share"]], axis=1
+            ),
+            hovertemplate="%{y:.0%} of oracle gain in the top 1%% of periods; module 3 fired %{customdata[0]} times (%{customdata[1]:.0%} of gain)<extra></extra>",
+        ),
+        row=2,
+        col=1,
+    )
+    fig.update_yaxes(_axis(tickformat="+.0f"), row=1, col=1)
+    fig.update_yaxes(_axis(tickformat=".0%", range=[0, 1]), row=2, col=1)
+    fig.update_xaxes(_axis(), row=1, col=1)
+    fig.update_xaxes(_axis(), row=2, col=1)
+    fig.update_annotations(font=dict(color=INK, size=13))
+    fig.update_layout(
+        layout(
+            title=dict(
+                text="Where is the carry edge? Regimes a desk can know, and the cost of carrying a large miss"
+                "<br><sup>150 MW wind, 50 MW solar, DE-LU. Blue and aqua are ex-ante rules; orange and yellow carry into known large misses, which a desk should never do.</sup>"
+            ),
+            height=820,
+            barmode="group",
+            bargap=0.25,
+            legend=dict(
+                bgcolor="rgba(0,0,0,0)",
+                font=dict(color=INK_2),
+                orientation="h",
+                y=-0.10,
+                x=0,
+                yanchor="top",
+            ),
+        )
+    )
+    return fig

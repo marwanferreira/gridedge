@@ -57,6 +57,7 @@ def build_features(
     df["id_aep"] = ia.iloc[:, 0] if len(ia.columns) else np.nan
     df["m1"] = am.get("m1")
     df["m2"] = am.get("m2")
+    df["m3"] = am.get("m3")
     df["spread"] = df["rebap"] - df["id_aep"]
     df["m2_penalty"] = module2_penalty(df["id_aep"], df["gcc"])
     df["m2_binding"] = (df["rebap"].round(2) == df["m2"].round(2)).astype("boolean")
