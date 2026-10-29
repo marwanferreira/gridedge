@@ -20,28 +20,37 @@ from gridedge.study.charts import GRID, INK, INK_2, MUTED, SERIES, _axis, layout
 LOCAL = "Europe/Berlin"
 POLICIES = {
     "always_cover": ("Always cover", SERIES[0]),
-    "always_carry": ("Always carry", MUTED),
+    "always_carry": ("Always carry", SERIES[0]),
     "calendar_carry": ("Carry on calendar", SERIES[2]),
     "nowcast_carry": ("Carry on nowcast", SERIES[3]),
     "oracle": ("Oracle (ceiling)", "#6b6a64"),
 }
 
-st.set_page_config(
-    page_title="GRIDEDGE", page_icon="⚡", layout="wide", initial_sidebar_state="expanded"
-)
+st.set_page_config(page_title="GRIDEDGE", layout="wide", initial_sidebar_state="expanded")
 
 st.markdown(
     """
     <style>
-    .block-container {padding-top: 1.2rem; padding-bottom: 2rem; max-width: 1400px;}
-    div[data-testid="stMetric"] {background: #1a1a19; border: 1px solid rgba(255,255,255,0.08); border-radius: 8px; padding: 12px 16px;}
-    div[data-testid="stMetricLabel"] {color: #c3c2b7;}
-    div[data-testid="stMetricValue"] {font-size: 1.55rem;}
-    h1, h2, h3 {letter-spacing: -0.01em;}
-    .ge-note {color: #898781; font-size: 0.85rem;}
-    .ge-pill {display:inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 600;}
-    .ge-cover {background: rgba(57,135,229,0.18); color: #8fbcf0;}
-    .ge-carry {background: rgba(201,133,0,0.22); color: #f0c060;}
+    /* hide Streamlit chrome */
+    [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"],
+    .stDeployButton, #MainMenu, footer {display: none !important;}
+    header[data-testid="stHeader"] {background: transparent;}
+    .block-container {padding-top: 1.0rem; padding-bottom: 2rem; max-width: 1440px;}
+    h1 {font-size: 1.6rem; font-weight: 600; letter-spacing: -0.01em; margin-bottom: 0.2rem;}
+    h2, h3 {font-weight: 600; letter-spacing: -0.01em;}
+    .ge-brand {font-size: 0.95rem; font-weight: 700; letter-spacing: 0.14em; color: #f0efec;}
+    .ge-sub {font-size: 0.78rem; color: #898781; margin-top: 2px; margin-bottom: 14px;}
+    div[data-testid="stMetric"] {background: #1a1a19; border: 1px solid rgba(255,255,255,0.08);
+        border-radius: 4px; padding: 10px 14px;}
+    div[data-testid="stMetricLabel"] p {color: #898781; font-size: 0.72rem; text-transform: uppercase;
+        letter-spacing: 0.08em;}
+    div[data-testid="stMetricValue"] {font-size: 1.45rem; font-variant-numeric: tabular-nums;}
+    div[data-testid="stDataFrame"] {font-variant-numeric: tabular-nums;}
+    .ge-note {color: #898781; font-size: 0.82rem;}
+    .ge-pill {display:inline-block; padding: 2px 9px; border-radius: 3px; font-size: 0.76rem;
+        font-weight: 600; letter-spacing: 0.02em; border: 1px solid rgba(255,255,255,0.10);}
+    .ge-cover {background: rgba(57,135,229,0.14); color: #8fbcf0;}
+    .ge-carry {background: rgba(201,133,0,0.18); color: #f0c060;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -69,7 +78,7 @@ def fmt_eur(x: float) -> str:
 
 
 def page_overview(df: pd.DataFrame) -> None:
-    st.title("GRIDEDGE")
+    st.title("Overview")
     st.caption(
         "Cover the deviation intraday, or carry it to imbalance? A 150 MW wind + 50 MW solar desk in DE-LU, replayed quarter-hour by quarter-hour since January 2023."
     )
@@ -117,7 +126,7 @@ def page_overview(df: pd.DataFrame) -> None:
                 y=cum[k],
                 name=label,
                 mode="lines",
-                line=dict(color=color, width=2),
+                line=dict(color=color, width=2, dash="dash" if k == "oracle" else "solid"),
                 hovertemplate="%{y:+,.0f} kEUR<extra>" + label + "</extra>",
             )
         )
@@ -373,7 +382,7 @@ def page_replay(df: pd.DataFrame) -> None:
 
 def page_market(df: pd.DataFrame) -> None:
     st.title("Market map")
-    st.caption("What a desk trader knows by heart, drawn from the data.")
+    st.caption("Conditional frequencies from the settlement data. Filter by year.")
     d = df.dropna(subset=["gcc", "spread"])
     years = sorted(d["year"].unique())
     ysel = st.multiselect("Years", years, default=[y for y in years if y >= 2025])
@@ -526,8 +535,10 @@ def page_research(df: pd.DataFrame) -> None:
 def main() -> None:
     df = load()
     with st.sidebar:
-        st.markdown("## ⚡ GRIDEDGE")
-        st.caption("DE-LU · 15-minute · Jan 2023 to Sep 2026")
+        st.markdown(
+            '<div class="ge-brand">GRIDEDGE</div><div class="ge-sub">DE-LU &middot; 15-min &middot; 2023-01 to 2026-09</div>',
+            unsafe_allow_html=True,
+        )
         page = st.radio(
             "",
             ["Overview", "Historical replay", "Market map", "Research"],

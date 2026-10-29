@@ -211,9 +211,6 @@ uv run streamlit run src/gridedge/dashboard/app.py
 
 Marwan Ferreira da Silva
 
-Financial engineering, CY Tech and Université Paris-Dauphine PSL. Formerly
-Office of the Treasurer, Asian Infrastructure Investment Bank.
-
 ## License
 
 MIT. See [LICENSE](LICENSE).
