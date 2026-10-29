@@ -8,6 +8,21 @@
 
 ---
 
+![Historical replay: 3 June 2024, the system goes 2 GW short at 08:45 and the imbalance price prints 14,129 EUR/MWh](assets/replay.png)
+
+*Historical replay. Pick a delivery day, step through its 96 quarter-hours, and see the desk's position, the ex-ante probability, both prices and every policy's call. Here: 3 June 2024, the morning the system went 2 GW short.*
+
+<table>
+<tr>
+<td width="50%"><img src="assets/overview.png" alt="Overview: cumulative gain versus always covering, four policies, 2023 to 2026"></td>
+<td width="50%"><img src="assets/market_map.png" alt="Market map: probability the system is short by local hour and month, and the settlement spread by hour"></td>
+</tr>
+<tr>
+<td><em>Overview. Always carrying loses every year but one; the oracle shows what knowing the system sign would be worth.</em></td>
+<td><em>Market map. Spring and summer middays the system is long; winter afternoons and evenings it is short.</em></td>
+</tr>
+</table>
+
 ## The trading problem
 
 A renewable desk sells its expected wind and solar output in the day-ahead
@@ -140,7 +155,8 @@ src/gridedge/
   study/           baseline, regimes, nowcast, charts
   desk/            portfolio, replay engine, policies
   dashboard/       Streamlit app
-scripts/           data pulls, report builders, dashboard data build
+scripts/           data pulls, report builders, dashboard data build, screenshots
+assets/            README screenshots
 reports/           generated interactive reports
 notebooks/         exploration only, nothing load-bearing
 tests/             unit tests with mocked API responses
