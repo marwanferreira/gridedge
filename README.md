@@ -35,25 +35,33 @@ look-ahead, and realistic settlement.
 
 ## Research question
 
-> In the DE-LU bidding zone, does the intraday revision of the TSO wind and
-> solar forecast predict the spread between the imbalance price and the
-> intraday price, and can a desk use it to decide when to cover and when to
-> carry?
+> In the DE-LU bidding zone, can a renewable desk predict the sign of the
+> system imbalance well enough, from information available before delivery,
+> to know when carrying a deviation to imbalance beats covering it intraday?
 
-## Approach
+## What was actually built
 
-1. **Data.** 15-minute series from January 2023: day-ahead and intraday
-   renewable forecasts, actual generation and day-ahead prices from ENTSO-E;
-   the reBAP imbalance price, the ID-AEP intraday index and the system balance
-   from the German TSOs' Netztransparenz platform.
-2. **Signal.** Forecast revision = intraday forecast (08:00 D) minus day-ahead
-   forecast (18:00 D-1), per period, per technology.
-3. **Study.** Revision versus reBAP-minus-ID-AEP spread, conditioned on hour,
-   season, sign and size. In-sample 2023 to 2024, out-of-sample 2025 onward.
-4. **Desk replay.** A wind and solar portfolio committed day-ahead, replayed
-   chronologically with publication timestamps respected. Two policies:
-   always cover, versus a rule learned in-sample. P&L and imbalance cost
-   compared.
+1. **Data.** 15-minute series, January 2023 to September 2026, 131,424
+   quarter-hours. German wind and solar day-ahead forecasts and actuals from
+   SMARD (Bundesnetzagentur). The reBAP imbalance price, the ID-AEP intraday
+   index, the four control-area balances and the three AEP modules from the
+   German TSOs' Netztransparenz WebAPI. Archived weather forecasts at two lead
+   times from Open-Meteo's Previous Runs API, January 2024 onward. Every row
+   in the store carries a label: observed, archived forecast, model estimate
+   or simulated. An ENTSO-E client exists and is unit-tested but has not been
+   run; API access is still pending.
+2. **Signals tested.** The day-ahead renewable forecast error (actual minus
+   day-ahead forecast); calendar features; and the weather revision between
+   the day-ahead model run and the latest run before delivery, aggregated at
+   twelve capacity-weighted points.
+3. **Study.** Logistic regression for "system short", fitted on 2023-24 and
+   scored on 2025-26 (weather models fitted on 2024). Calibration, AUC, value
+   per carried MWh, hour-by-month structure, and a regime search.
+4. **Desk replay.** A 150 MW wind, 50 MW solar portfolio modelled as a fixed
+   share of the national fleet, replayed every quarter-hour. Four policies:
+   always cover, always carry, carry when the ex-ante model is confident, and
+   an oracle that knows the outcome. Gain is measured relative to covering,
+   using the identity gain = deviation x (reBAP - ID-AEP) + |deviation| x cost.
 
 ## Findings so far
 
@@ -91,13 +99,25 @@ where you pick a delivery day and step through its 96 quarter-hours with the
 desk's position, the model's probability, both prices and every policy's
 decision, a market map, and the research reports embedded.
 
+## Simplifications a reader should know
+
+- The portfolio's deviation is a fixed share of the national miss, so it has
+  no idiosyncratic error. A real asset's own error is only partly correlated
+  with the national one, and that is where carrying could pay. The "cover"
+  conclusion is conditional on this assumption.
+- The cover price is the ID-AEP index plus 1 EUR/MWh. The index is a
+  near-delivery volume-weighted average, not an executable quote; real
+  execution in the last half hour costs more.
+- The desk is assumed to know its deviation exactly when it decides.
+- Policy gains of a few kEUR a year carry no confidence intervals and
+  should be read as noise. The oracle number is robust.
+- Installed capacities used to scale the portfolio are approximate year-end
+  figures, interpolated.
+
 ## What this is not
 
-- Not a price forecasting model. Forecasting serves the decision, not the
-  other way round.
+- Not a price forecasting model. Forecasting serves the decision.
 - Not a claim of executable intraday returns. Free data has no order book.
-  The ID-AEP index is a near-delivery reference, labelled as a model estimate
-  wherever it is used as a cover price.
 - Not a pan-European model. One zone, done properly, first.
 
 ## Market facts the model respects
@@ -127,18 +147,37 @@ tests/             unit tests with mocked API responses
 data/              raw and processed data, gitignored
 ```
 
-## Setup
+## Setup and reproduction
 
-Requires [uv](https://docs.astral.sh/uv/).
+Requires [uv](https://docs.astral.sh/uv/). Netztransparenz needs free OAuth2
+client credentials from its WebAPI portal; SMARD and Open-Meteo need nothing.
+The ENTSO-E key is optional and unused by the current pipeline.
 
 ```bash
 uv sync
-cp .env.example .env   # add your ENTSO-E and Netztransparenz credentials
-uv run pytest
+cp .env.example .env            # fill NETZTRANSPARENZ_CLIENT_ID / _SECRET
+uv run pytest                   # 26 tests, mocked APIs, no network
 ```
 
-Data access is free. Netztransparenz needs OAuth2 client credentials;
-SMARD and Open-Meteo need nothing; ENTSO-E needs a security token.
+Data pulls, about 15 minutes in total:
+
+```bash
+uv run python scripts/pull_data.py --only netztransparenz --full
+uv run python scripts/pull_data.py --only smard --full
+uv run python scripts/pull_data.py --only openmeteo --full   # archive starts Jan 2024
+```
+
+Features, reports and dashboard, in order:
+
+```bash
+uv run python scripts/make_report_phase1.py      # builds data/processed/features.parquet on first run
+uv run python scripts/make_report_phase2.py
+uv run python scripts/make_report_regimes.py
+uv run python scripts/make_report_phase3.py
+uv run python scripts/make_report_nowcast.py
+uv run python scripts/build_dashboard_data.py
+uv run streamlit run src/gridedge/dashboard/app.py
+```
 
 ## Roadmap
 
